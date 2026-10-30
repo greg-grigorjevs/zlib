@@ -111,10 +111,7 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 		help := navigation + m.exitHint()
 		if strings.Contains(navigation, "/ search") {
 			lines = append(lines, ansi.Truncate("No books found for this search.", width, "…"), ansi.Truncate("Try another title, author, or ISBN.", width, "…"), "")
-			help = "/ search · " + m.exitHint()
-			if m.inShell {
-				help = "Ctrl+F search · " + m.exitHint()
-			}
+			help = "Ctrl+F search · " + m.exitHint()
 			if m.state == searchStateFilter {
 				help = "enter search · esc cancel"
 			}
@@ -199,17 +196,12 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 		help = "↑/↓ select · ←/→ page · i details · enter download · s Kindle · " + m.exitHint()
 	}
 	if strings.Contains(navigation, "/ search") {
-		help = "↑/↓ select · ←/→ page · / search · i details · enter download · s Kindle · " + m.exitHint()
-		if m.inShell {
-			help = strings.Replace(help, "/ search", "Ctrl+F search", 1)
-		}
+		help = "↑/↓ select · ←/→ page · Ctrl+F search · i details · enter download · s Kindle · " + m.exitHint()
 	}
 	if width < 70 {
 		switch {
-		case strings.Contains(navigation, "/ search") && m.inShell:
-			help = "↑↓ · enter · s Kindle · Ctrl+F · " + m.exitHint()
 		case strings.Contains(navigation, "/ search"):
-			help = "↑↓ · enter · s Kindle · / · " + m.exitHint()
+			help = "↑↓ · enter · s Kindle · Ctrl+F · " + m.exitHint()
 		case navigation != "":
 			help = "↑↓ · ←→ · enter · s Kindle · " + m.exitHint()
 		default:
@@ -238,9 +230,16 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 		}
 	}
 	if m.listAction == "" {
-		help = strings.Replace(help, " · "+m.exitHint(), " · Ctrl+K Kindle · "+m.exitHint(), 1)
+		help = "↑↓ · enter · i details · s Kindle · Ctrl+K Kindle"
+		if strings.Contains(navigation, "/ search") {
+			help += " · Ctrl+F"
+		}
+		help += " · " + m.exitHint()
 		if ansi.StringWidth(help) > width {
 			help = "s Kindle · Ctrl+K Kindle · q"
+			if strings.Contains(navigation, "/ search") {
+				help = "s Kindle · Ctrl+F · Ctrl+K · q"
+			}
 		}
 	}
 	if m.state == searchStateFilter {
