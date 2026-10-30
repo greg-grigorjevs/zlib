@@ -538,7 +538,8 @@ func (m shellModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.infoOffset = min(max(0, m.infoOffset), max(0, len(lines)-visible))
 		}
 		if !m.typing && (m.kind == "list" || m.kind == "info" || m.page == nil) && !m.childInputActive() {
-			if !m.standalone && (k.String() == "/" || k.String() == "ctrl+k") {
+			_, bookList := m.page.(searchSelectModel)
+			if !m.standalone && (k.String() == "/" || (k.String() == "ctrl+k" && !bookList)) {
 				m.typing = true
 				m.input.SetValue("/")
 				m.selection = 0
@@ -778,7 +779,9 @@ func (m *shellModel) completed() tea.Cmd {
 			shortcut := page.kindleShortcut
 			page.kindleShortcut = false
 			id := page.selectedID
+			sendToKindle := page.sendToKindle
 			page.selectedID = ""
+			page.sendToKindle = false
 			page.confirmDownload = false
 			m.previous = page
 			client := page.client
@@ -792,6 +795,7 @@ func (m *shellModel) completed() tea.Cmd {
 				}
 			}
 			m.download = newDownloadModel(id, "", client)
+			m.download.sendOnComplete = sendToKindle
 			return m.startSelectedDownload(shortcut)
 		}
 	case historySelectModel:
@@ -831,9 +835,11 @@ func (m *shellModel) completed() tea.Cmd {
 			m.deliveryReturn = nil
 			m.restore()
 			m.setNotice("Download cancelled")
-		} else if page.sendToKindle {
+		} else if page.sendToKindle || page.sendOnComplete {
 			autoKindle := page.autoKindle
 			page.autoKindle = false
+			sendOnComplete := page.sendOnComplete
+			page.sendOnComplete = false
 			page.sendToKindle = false
 			page.completeAction = 0
 			m.deliveryReturn = new(page)
@@ -842,6 +848,9 @@ func (m *shellModel) completed() tea.Cmd {
 				return m.returnToDownloadCompletion(noticeError, "Kindle does not support this file type")
 			}
 			if autoKindle {
+				return m.sendKindle(page.savedPath)
+			}
+			if sendOnComplete {
 				return m.sendKindle(page.savedPath)
 			}
 			return m.open("kindle-confirm", shellConfirm{title: "Send to Kindle?", detail: filepath.Base(page.savedPath), action: "Send"})
@@ -873,9 +882,11 @@ func (m *shellModel) completed() tea.Cmd {
 		if page.selectedRetry && page.retry {
 			autoKindle := m.download.autoKindle
 			directURL, bookName := m.download.directURL, m.download.bookName
+			sendOnComplete := m.download.sendOnComplete
 			m.download = newDownloadModel(m.download.id, m.download.dir, m.download.client)
 			m.download.autoKindle = autoKindle
 			m.download.directURL, m.download.bookName = directURL, bookName
+			m.download.sendOnComplete = sendOnComplete
 			return m.open("download", m.download)
 		}
 		if m.deliveryReturn != nil {

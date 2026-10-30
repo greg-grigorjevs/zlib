@@ -52,6 +52,7 @@ func newBookFeedCommand(name, description, summary string, load func(*zlib.Clien
 				deliver := deliveryFlags(cmd)
 				download := newDownloadModel(selected.selectedID, dir, c)
 				download.autoKindle = selected.kindleShortcut
+				download.sendOnComplete = selected.sendToKindle
 				return runDownload(download, deliver, cmd)
 			}
 

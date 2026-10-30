@@ -237,6 +237,12 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 			help += "q"
 		}
 	}
+	if m.listAction == "" {
+		help = strings.Replace(help, " · "+m.exitHint(), " · Ctrl+K Kindle · "+m.exitHint(), 1)
+		if ansi.StringWidth(help) > width {
+			help = "s Kindle · Ctrl+K Kindle · q"
+		}
+	}
 	if m.state == searchStateFilter {
 		help = "enter search · esc cancel"
 	}

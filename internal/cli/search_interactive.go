@@ -48,6 +48,7 @@ type searchSelectModel struct {
 	selectedID      string // set when user presses Enter
 	kindleShortcut  bool   // download to the default directory, then send
 	confirmDownload bool
+	sendToKindle    bool
 	downloadFocused bool
 	err             error
 	retryPage       int
@@ -233,12 +234,14 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.downloadFocused = !m.downloadFocused
 			case "esc", "ctrl+c", "n":
 				m.confirmDownload = false
+				m.sendToKindle = false
 			case "enter":
 				m.confirmDownload = false
 				if m.downloadFocused {
 					m.selectedID = bookCommandID(m.books[m.cursor])
 					return m, tea.Quit
 				}
+				m.sendToKindle = false
 			}
 			return m, nil
 		}
@@ -308,11 +311,12 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						return m, tea.Quit
 					}
 				}
-			case "enter":
+			case "enter", "ctrl+k":
 				if len(m.books) > 0 && m.cursor < len(m.books) {
 					id := bookCommandID(m.books[m.cursor])
 					if id != "" {
 						m.confirmDownload = true
+						m.sendToKindle = msg.String() == "ctrl+k"
 						m.downloadFocused = false
 						return m, nil
 					}
@@ -386,7 +390,11 @@ func (m searchSelectModel) View() tea.View {
 	}
 	if m.confirmDownload {
 		book := m.books[m.cursor]
-		v.Content = confirmationDialog(v.Content, m.width, m.height, "Download book?", book.Name, bookCommandID(book), "", "Download", m.downloadFocused, false)
+		title, action := "Download book?", "Download"
+		if m.sendToKindle {
+			title, action = "Download and send to Kindle?", "Send"
+		}
+		v.Content = confirmationDialog(v.Content, m.width, m.height, title, book.Name, bookCommandID(book), "", action, m.downloadFocused, false)
 		v.AltScreen = true
 	}
 	return fullScreenView(m.width, m.height, v.Content)

@@ -89,7 +89,7 @@ type kindleResult struct {
 // feed commands. With --json the plain path always runs, progress goes to
 // stderr, and stdout carries only the downloadResult document.
 func runDownload(m downloadModel, deliver deliveries, cmd *cobra.Command) error {
-	if m.autoKindle {
+	if m.autoKindle || m.sendOnComplete {
 		deliver.kindle = true
 	}
 	jsonOut := false
@@ -311,6 +311,7 @@ type downloadModel struct {
 	completeOffset int
 	completeAction int
 	sendToKindle   bool
+	sendOnComplete bool
 	autoKindle     bool // explicit list shortcut; skip directory and send dialogs
 	sendToWeRead   bool
 	fixMetadata    bool
@@ -514,7 +515,7 @@ func (m downloadModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sendToKindle = true
 			return m, tea.Quit
 		}
-		if m.stayOnComplete {
+		if m.stayOnComplete && !m.sendOnComplete {
 			return m, nil
 		}
 		return m, tea.Quit
