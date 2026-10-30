@@ -45,7 +45,7 @@ type settingsSection struct {
 var settingsSections = []settingsSection{
 	{"NETWORK", "network", []string{zlib.EnvDomain, zlib.EnvProxy}},
 	{"DOWNLOADS", "download", []string{downloadDirEnvVar, zlib.EnvRetries}},
-	{"SEARCH", "search", []string{searchExtensionsEnv}},
+	{"SEARCH", "search", []string{searchExtensionsEnv, defaultFormatEnvVar}},
 	{"KINDLE", "kindle", kindleSettingKeys},
 	{"WEREAD", "weread", []string{wereadAccountKey, wereadProxyEnv}},
 	{"METADATA", "metadata", []string{metaSourcesEnv, metaResultsEnv, nameLayoutEnv, googleBooksKeyEnv, wereadAPIKeyEnv}},
@@ -56,6 +56,7 @@ var settingLabels = map[string]string{
 	zlib.EnvProxy:       "Proxy URL",
 	downloadDirEnvVar:   "Default directory",
 	searchExtensionsEnv: "Default formats",
+	defaultFormatEnvVar: "Default format",
 	zlib.EnvRetries:     "Download retries",
 	kindleToKey:         "Kindle address",
 	kindleFromKey:       "From address",
@@ -815,7 +816,7 @@ func (m settingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			switch m.page {
-			case "home", "network", "download", "kindle", "weread", "metadata":
+			case "home", "network", "download", "search", "kindle", "weread", "metadata":
 				keys := settingsPageKeys(m.page)
 				if m.cursor >= len(keys) {
 					return m, nil
@@ -984,7 +985,7 @@ func (m settingsModel) View() tea.View {
 		return m.settingsListView(w, h, titles[m.page])
 	} else if m.page == "edit" {
 		v := m.value(m.key)
-		labels := map[string]string{zlib.EnvProxy: "Proxy URL", downloadDirEnvVar: "Download directory", zlib.EnvRetries: "Download retries", kindleToKey: "Kindle address", kindleFromKey: "From address", kindleHostKey: "SMTP host", kindlePortKey: "SMTP port", kindleSecurityKey: "SMTP security", wereadProxyEnv: "WeRead proxy", googleBooksKeyEnv: "Google Books API key", wereadAPIKeyEnv: "WeRead API key", metaSourcesEnv: "Lookup sources", metaResultsEnv: "Lookup results", nameLayoutEnv: "File name format"}
+		labels := map[string]string{zlib.EnvProxy: "Proxy URL", downloadDirEnvVar: "Download directory", zlib.EnvRetries: "Download retries", defaultFormatEnvVar: "Default book format (e.g. EPUB or PDF)", kindleToKey: "Kindle address", kindleFromKey: "From address", kindleHostKey: "SMTP host", kindlePortKey: "SMTP port", kindleSecurityKey: "SMTP security", wereadProxyEnv: "WeRead proxy", googleBooksKeyEnv: "Google Books API key", wereadAPIKeyEnv: "WeRead API key", metaSourcesEnv: "Lookup sources", metaResultsEnv: "Lookup results", nameLayoutEnv: "File name format"}
 		if v.Override != "" {
 			subtitle = "Using " + v.Override
 		}

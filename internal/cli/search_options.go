@@ -38,7 +38,7 @@ func searchOptions(values searchFilterValues) (*zlib.SearchOptions, error) {
 	seen := make(map[zlib.Extension]bool)
 	for _, raw := range values.Extensions {
 		ext := zlib.Extension(strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(raw), ".")))
-		if ext == "" || seen[ext] {
+		if ext == "" || ext == "ANY" || seen[ext] {
 			continue
 		}
 		seen[ext] = true

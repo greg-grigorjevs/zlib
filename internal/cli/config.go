@@ -88,6 +88,20 @@ func init() {
 	wereadSettings.AddCommand(settingsCommand("account", "weread", wereadAccountKey, "Log in to or out of WeRead"), settingsCommand("proxy", "weread", wereadProxyEnv, "Set the WeRead proxy: a URL, direct, or empty for the system proxy"))
 	metadata := settingsCommand("metadata", "metadata", "", "Set the metadata lookup sources and the Google Books API key")
 	metadata.AddCommand(settingsCommand("sources", "metadata", metaSourcesEnv, "Set the metadata lookup sources; empty picks them by book language"), settingsCommand("filename", "metadata", nameLayoutEnv, "Set the order of a file name: title-author, author-title or title-paren; empty restores title-author"), settingsCommand("results", "metadata", metaResultsEnv, "Set how many matches a lookup lists (1 to 50); empty restores 10"), settingsCommand("google-key", "metadata", googleBooksKeyEnv, "Set or remove the Google Books API key"), settingsCommand("weread-key", "metadata", wereadAPIKeyEnv, "Set or remove the WeRead API key (the WeRead skill key) the weread source needs"))
+	format := settingsCommand("format [format]", "search", defaultFormatEnvVar, "Set default book format (use any to reset)")
+	showFormat := format.RunE
+	format.Args = cobra.MaximumNArgs(1)
+	format.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return showFormat(cmd, args)
+		}
+		store, err := newSettingsStore()
+		if err != nil {
+			return err
+		}
+		return store.save(defaultFormatEnvVar, args[0])
+	}
+	search.AddCommand(format)
 	root.AddCommand(network, download, search, kindle, wereadSettings, metadata)
 	rootCmd.AddCommand(root)
 }

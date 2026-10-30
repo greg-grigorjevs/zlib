@@ -79,7 +79,7 @@ the version line. Use `zlib version` to see the full version.
 
 The shell accepts `/search`, `/favorites`, `/recommended`, `/most-popular`,
 `/history`, `/login`, `/logout`, `/profile`, `/doctor`,
-`/config`, `/config network`, `/config download`, `/config kindle`, `/config weread`, `/config metadata`, `/theme`, `/kindle`,
+`/config`, `/config network`, `/config download`, `/config search`, `/config kindle`, `/config weread`, `/config metadata`, `/theme`, `/kindle`,
 `/kindle config`, `/kindle send <file>`, `/weread`, `/weread import <file>`,
 `/weread login`, `/weread logout`, `/meta`, `/meta <file>` and `/quit`. Use `zlib version`
 outside the TUI to check the installed version.

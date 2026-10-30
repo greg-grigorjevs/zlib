@@ -26,9 +26,17 @@ func parseDefaultSearchExtensions(value string) ([]zlib.Extension, error) {
 }
 
 func defaultSearchOptions() (*zlib.SearchOptions, error) {
-	extensions, err := parseDefaultSearchExtensions(os.Getenv(searchExtensionsEnv))
+	key := searchExtensionsEnv
+	value := os.Getenv(key)
+	if saved := os.Getenv(defaultFormatEnvVar); saved != "" {
+		key, value = defaultFormatEnvVar, saved
+		if strings.EqualFold(strings.TrimSpace(value), "any") {
+			return nil, nil
+		}
+	}
+	extensions, err := parseDefaultSearchExtensions(value)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", searchExtensionsEnv, err)
+		return nil, fmt.Errorf("%s: %w", key, err)
 	}
 	if len(extensions) == 0 {
 		return nil, nil

@@ -36,6 +36,7 @@ zlib config download directory
 zlib config download retries
 zlib config search
 zlib config search extensions
+zlib config search format
 zlib config kindle
 zlib config kindle to
 zlib config kindle from
@@ -109,12 +110,12 @@ For Kindle, Reset clears an address or restores the default SMTP host or port.
 Network, download, search and metadata changes are saved to `~/.config/zlib/.env`, preserving unrelated settings.
 Kindle address and SMTP server settings are saved to `~/.config/zlib/kindle.json`.
 The UI reports when process or working-directory settings override a saved
-network or download value. It does not change login cookies. If the SMTP password
+network, download or search value. It does not change login cookies. If the SMTP password
 is missing when you send to Kindle in the TUI, a masked form saves it to the
 global `.env` and sets `ZLIB_SMTP_PWD` for the running process. It is not stored
 in `kindle.json` or shown in the settings list.
 
-Without a terminal, these commands print a read-only summary. Add `--json` for
+Without a terminal, commands without a value print a read-only summary. Add `--json` for
 values, sources and saved preferences; proxy credentials are redacted.
 
 ```sh
@@ -129,6 +130,7 @@ zlib config network proxy --json
 | `ZLIB_DOWNLOAD_DIR` | Download destination when `--dir` is omitted | Current directory |
 | `ZLIB_SEARCH_EXTENSIONS` | Default TUI and CLI search extensions, separated by commas | Unset (any format) |
 | `ZLIB_DOWNLOAD_RETRIES` | Retries for interrupted downloads and HTTP 502/503/504 | `3` |
+| `ZLIB_DEFAULT_FORMAT` | Book format when no search format is specified; when set, takes precedence over `ZLIB_SEARCH_EXTENSIONS`. Set with `zlib config search format epub`; `any` clears the saved value | Falls back to `ZLIB_SEARCH_EXTENSIONS`, or any format |
 | `ZLIB_THEME` | Override the saved terminal theme | Saved preference |
 | `ZLIB_SMTP_PWD` | SMTP password for Kindle delivery | Unset |
 | `ZLIB_WEREAD_PROXY` | WeRead proxy URL, or `direct` for no proxy | Standard `HTTPS_PROXY` environment settings |
@@ -139,6 +141,20 @@ zlib config network proxy --json
 | `ZLIB_WEREAD_API_KEY` | WeRead agent gateway API key (the WeRead skill key) for the `weread` metadata source, 8 to 128 letters, digits, `-` and `_`. Not the WeRead login. `zlib config metadata weread-key` sets and removes it, hidden. Keep it private | Unset |
 
 See [env.example](env.example) for sample values.
+
+### Default book format
+
+Save a format once for CLI, TUI and MCP searches:
+
+```sh
+zlib config search format epub
+```
+
+You can also edit **Default format** in `zlib config` or `/config search` in the TUI.
+Search forms start with this format selected; change or deselect it for one search.
+Explicit `--format` or `--ext` flags replace the default. Use `--format any` to
+search all formats once, or `zlib config search format any` to clear the saved default.
+MCP searches can pass `extensions: ["any"]` to ignore the default.
 
 ## Create or edit the global file
 
