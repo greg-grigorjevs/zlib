@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -102,6 +103,20 @@ func init() {
 		return store.save(defaultFormatEnvVar, args[0])
 	}
 	search.AddCommand(format)
+	languages := settingsCommand("languages [language ...]", "search", defaultLanguagesEnvVar, "Set default book languages (use any to reset)")
+	showLanguages := languages.RunE
+	languages.Args = cobra.ArbitraryArgs
+	languages.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return showLanguages(cmd, args)
+		}
+		store, err := newSettingsStore()
+		if err != nil {
+			return err
+		}
+		return store.save(defaultLanguagesEnvVar, strings.Join(args, ","))
+	}
+	search.AddCommand(languages)
 	root.AddCommand(network, download, search, kindle, wereadSettings, metadata)
 	rootCmd.AddCommand(root)
 }

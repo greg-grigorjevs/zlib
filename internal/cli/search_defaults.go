@@ -31,15 +31,19 @@ func defaultSearchOptions() (*zlib.SearchOptions, error) {
 	if saved := os.Getenv(defaultFormatEnvVar); saved != "" {
 		key, value = defaultFormatEnvVar, saved
 		if strings.EqualFold(strings.TrimSpace(value), "any") {
-			return nil, nil
+			value = ""
 		}
 	}
 	extensions, err := parseDefaultSearchExtensions(value)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)
 	}
-	if len(extensions) == 0 {
-		return nil, nil
+	rawExtensions := make([]string, len(extensions))
+	for i, ext := range extensions {
+		rawExtensions[i] = ext.String()
 	}
-	return &zlib.SearchOptions{Extensions: extensions}, nil
+	return searchOptions(searchFilterValues{
+		Extensions: rawExtensions,
+		Languages:  strings.Split(os.Getenv(defaultLanguagesEnvVar), ","),
+	})
 }

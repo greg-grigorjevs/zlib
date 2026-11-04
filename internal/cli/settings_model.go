@@ -45,31 +45,32 @@ type settingsSection struct {
 var settingsSections = []settingsSection{
 	{"NETWORK", "network", []string{zlib.EnvDomain, zlib.EnvProxy}},
 	{"DOWNLOADS", "download", []string{downloadDirEnvVar, zlib.EnvRetries}},
-	{"SEARCH", "search", []string{searchExtensionsEnv, defaultFormatEnvVar}},
+	{"SEARCH", "search", []string{searchExtensionsEnv, defaultFormatEnvVar, defaultLanguagesEnvVar}},
 	{"KINDLE", "kindle", kindleSettingKeys},
 	{"WEREAD", "weread", []string{wereadAccountKey, wereadProxyEnv}},
 	{"METADATA", "metadata", []string{metaSourcesEnv, metaResultsEnv, nameLayoutEnv, googleBooksKeyEnv, wereadAPIKeyEnv}},
 }
 
 var settingLabels = map[string]string{
-	zlib.EnvDomain:      "Domain",
-	zlib.EnvProxy:       "Proxy URL",
-	downloadDirEnvVar:   "Default directory",
-	searchExtensionsEnv: "Default formats",
-	defaultFormatEnvVar: "Default format",
-	zlib.EnvRetries:     "Download retries",
-	kindleToKey:         "Kindle address",
-	kindleFromKey:       "From address",
-	kindleHostKey:       "SMTP host",
-	kindlePortKey:       "SMTP port",
-	kindleSecurityKey:   "SMTP security",
-	wereadAccountKey:    "WeRead account",
-	wereadProxyEnv:      "WeRead proxy",
-	googleBooksKeyEnv:   "Google Books key",
-	wereadAPIKeyEnv:     "WeRead API key",
-	metaSourcesEnv:      "Lookup sources",
-	metaResultsEnv:      "Lookup results",
-	nameLayoutEnv:       "File name format",
+	zlib.EnvDomain:         "Domain",
+	zlib.EnvProxy:          "Proxy URL",
+	downloadDirEnvVar:      "Default directory",
+	searchExtensionsEnv:    "Default formats",
+	defaultFormatEnvVar:    "Default format",
+	defaultLanguagesEnvVar: "Default languages",
+	zlib.EnvRetries:        "Download retries",
+	kindleToKey:            "Kindle address",
+	kindleFromKey:          "From address",
+	kindleHostKey:          "SMTP host",
+	kindlePortKey:          "SMTP port",
+	kindleSecurityKey:      "SMTP security",
+	wereadAccountKey:       "WeRead account",
+	wereadProxyEnv:         "WeRead proxy",
+	googleBooksKeyEnv:      "Google Books key",
+	wereadAPIKeyEnv:        "WeRead API key",
+	metaSourcesEnv:         "Lookup sources",
+	metaResultsEnv:         "Lookup results",
+	nameLayoutEnv:          "File name format",
 }
 
 // settingsPageKeys lists the setting rows of a list page in display order.
@@ -986,6 +987,7 @@ func (m settingsModel) View() tea.View {
 	} else if m.page == "edit" {
 		v := m.value(m.key)
 		labels := map[string]string{zlib.EnvProxy: "Proxy URL", downloadDirEnvVar: "Download directory", zlib.EnvRetries: "Download retries", defaultFormatEnvVar: "Default book format (e.g. EPUB or PDF)", kindleToKey: "Kindle address", kindleFromKey: "From address", kindleHostKey: "SMTP host", kindlePortKey: "SMTP port", kindleSecurityKey: "SMTP security", wereadProxyEnv: "WeRead proxy", googleBooksKeyEnv: "Google Books API key", wereadAPIKeyEnv: "WeRead API key", metaSourcesEnv: "Lookup sources", metaResultsEnv: "Lookup results", nameLayoutEnv: "File name format"}
+		labels[defaultLanguagesEnvVar] = "Default book languages"
 		if v.Override != "" {
 			subtitle = "Using " + v.Override
 		}
@@ -997,6 +999,9 @@ func (m settingsModel) View() tea.View {
 				lines = append(lines, "", ansi.Truncate("Preview: "+safeText(m.choice.preview(m.input.Value())), max(1, w-2), "…"))
 			}
 			lines = append(lines, "")
+		}
+		if m.key == defaultLanguagesEnvVar {
+			lines = append(lines, "Comma-separated names: english,russian", "Empty or any: all languages", "")
 		}
 		if isKindleSetting(m.key) {
 			lines = append(lines, "SMTP password: ZLIB_SMTP_PWD", "")

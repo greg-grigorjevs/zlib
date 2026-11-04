@@ -18,11 +18,12 @@ import (
 )
 
 const defaultFormatEnvVar = "ZLIB_DEFAULT_FORMAT"
+const defaultLanguagesEnvVar = "ZLIB_DEFAULT_LANGUAGES"
 
 // settingKeys lists the settings backed by .env files and the environment, in
 // the order store.values returns them. New keys go at the end: a few pages
 // still index values by position.
-var settingKeys = []string{zlib.EnvDomain, zlib.EnvProxy, downloadDirEnvVar, zlib.EnvRetries, searchExtensionsEnv, wereadProxyEnv, googleBooksKeyEnv, metaSourcesEnv, metaResultsEnv, nameLayoutEnv, wereadAPIKeyEnv, defaultFormatEnvVar}
+var settingKeys = []string{zlib.EnvDomain, zlib.EnvProxy, downloadDirEnvVar, zlib.EnvRetries, searchExtensionsEnv, wereadProxyEnv, googleBooksKeyEnv, metaSourcesEnv, metaResultsEnv, nameLayoutEnv, wereadAPIKeyEnv, defaultFormatEnvVar, defaultLanguagesEnvVar}
 
 // metaSourcesByLanguage is what the sources row shows when no list is set: the
 // sources follow the book's language.
@@ -174,6 +175,8 @@ func (s settingsStore) values() ([]settingValue, error) {
 				v.Value, v.Source = string(metasource.DefaultNameLayout), "Default"
 			case defaultFormatEnvVar:
 				v.Value, v.Source = "Any format", "Default"
+			case defaultLanguagesEnvVar:
+				v.Value, v.Source = "Any language", "Default"
 			}
 		}
 		values = append(values, v)
@@ -222,6 +225,21 @@ func validateSetting(key, value string) (string, error) {
 		return "", nil
 	}
 	switch key {
+	case defaultLanguagesEnvVar:
+		if strings.EqualFold(value, "any") {
+			return "", nil
+		}
+		var languages []string
+		for _, raw := range strings.Split(value, ",") {
+			language := strings.ToLower(strings.TrimSpace(raw))
+			if !slices.Contains(searchLanguages, zlib.Language(language)) {
+				return "", fmt.Errorf("choose comma-separated language names such as english,russian, or leave empty for any language")
+			}
+			if !slices.Contains(languages, language) {
+				languages = append(languages, language)
+			}
+		}
+		return strings.Join(languages, ","), nil
 	case defaultFormatEnvVar:
 		value = strings.ToUpper(strings.TrimPrefix(value, "."))
 		if value == "ANY" {
