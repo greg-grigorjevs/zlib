@@ -92,11 +92,20 @@ func runDownload(m downloadModel, deliver deliveries, cmd *cobra.Command) error 
 	if m.autoKindle || m.sendOnComplete {
 		deliver.kindle = true
 	}
+	if m.sendOnly {
+		dir, err := os.MkdirTemp("", "zlib-kindle-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		m.dir = dir
+		deliver.kindle = true
+	}
 	jsonOut := false
 	if cmd.Flags().Lookup("json") != nil {
 		jsonOut, _ = cmd.Flags().GetBool("json")
 	}
-	if !jsonOut && !m.autoKindle {
+	if !jsonOut && !m.autoKindle && !m.sendOnly {
 		dir, proceed, err := chooseDownloadDirectory(cmd, m.dir)
 		if err != nil {
 			return err
@@ -134,7 +143,7 @@ func runDownload(m downloadModel, deliver deliveries, cmd *cobra.Command) error 
 	if dm.embedded != nil {
 		result.ZlibID = dm.embedded.ZlibID
 	}
-	if !jsonOut {
+	if !jsonOut && !m.sendOnly {
 		lipgloss.Fprintln(os.Stdout)
 		lipgloss.Fprintf(os.Stdout, "%s Saved to: %s (%d bytes)\n",
 			colorGreen(symbolSuccess),
@@ -150,7 +159,11 @@ func runDownload(m downloadModel, deliver deliveries, cmd *cobra.Command) error 
 		result.Kindle = &kindleResult{Sent: err == nil, To: to}
 		if err != nil {
 			result.Kindle.Error = err.Error()
-			deliveryErr = &deliveryError{target: targetKindle, path: path, err: err}
+			if m.sendOnly {
+				deliveryErr = err
+			} else {
+				deliveryErr = &deliveryError{target: targetKindle, path: path, err: err}
+			}
 		}
 	}
 	if deliver.weread {
@@ -312,6 +325,7 @@ type downloadModel struct {
 	completeAction int
 	sendToKindle   bool
 	sendOnComplete bool
+	sendOnly       bool
 	autoKindle     bool // explicit list shortcut; skip directory and send dialogs
 	sendToWeRead   bool
 	fixMetadata    bool

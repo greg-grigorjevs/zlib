@@ -48,6 +48,7 @@ func runSavedBooks(cmd *cobra.Command, args []string) error {
 		model := newDownloadModel(selected.selectedID, dir, c)
 		model.autoKindle = selected.kindleShortcut
 		model.sendOnComplete = selected.sendToKindle
+		model.sendOnly = selected.sendOnly
 		return runDownload(model, deliver, cmd)
 	}
 
