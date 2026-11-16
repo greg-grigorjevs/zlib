@@ -2,6 +2,7 @@ package zlib
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/png"
@@ -15,6 +16,20 @@ import (
 )
 
 type coverTransport func(*http.Request) (*http.Response, error)
+
+func TestDecodeWebPCover(t *testing.T) {
+	data, err := base64.StdEncoding.DecodeString("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := decodeCover(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Bounds().Dx() != 1 || img.Bounds().Dy() != 1 {
+		t.Fatalf("unexpected WebP dimensions: %v", img.Bounds())
+	}
+}
 
 func (f coverTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 

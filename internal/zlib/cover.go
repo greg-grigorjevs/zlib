@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	_ "golang.org/x/image/webp"
 )
 
 // FetchCover fetches an untrusted image without account cookies or EAPI headers.
