@@ -177,7 +177,7 @@ selection style.
 | Doctor | Full-screen available-domain list; the focused row has an accent border and the current configured domain has a separate marker; ↑/↓ selects, PgUp/PgDn scrolls, r checks again, Esc returns |
 | Book lists | ↑/↓ or j/k select; PgUp/PgDn scroll; Home/End jump; Enter opens download confirmation; q or Esc exits |
 | Search, saved books, history | ←/→ changes page |
-| Search results | Ctrl+F reopens Search filters in the shell; `/` reopens them in direct `zlib search`. Other lists have no filters, so their footer does not offer Ctrl+F |
+| Search results | Ctrl+F reopens Search filters in the shell; `/` reopens them in direct `zlib search`. Press `a` to search by the selected book's first author, newest publications first, keeping the other filters. Other lists have no filters, so their footer does not offer Ctrl+F |
 | Failed list request | r retries the failed page; Esc closes |
 | Login, search options, Kindle settings | Enter edits a field; Enter applies an edit; Tab advances; choose the final action or press Ctrl+S to submit; Esc cancels |
 | Format selection | Huh checkbox list: ↑/↓ moves; Space toggles; Ctrl+A selects all or clears all; Enter continues; no selected formats means all formats |

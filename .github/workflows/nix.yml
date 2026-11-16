@@ -1,0 +1,58 @@
+name: nix
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-vendor-hash
+  cancel-in-progress: false
+
+jobs:
+  maintain:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Refresh vendorHash
+        id: refresh
+        run: |
+          nix shell --inputs-from . nixpkgs#nix-update --command \
+            nix-update zlib-cli --flake --version=skip --override-filename flake.nix
+          git diff --exit-code -- . ':!flake.nix'
+          if ! git diff --quiet -- flake.nix; then
+            git add -- flake.nix
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and smoke-test Nix package
+        run: nix flake check
+
+      # GITHUB_TOKEN commits do not trigger another CI run. Run all required
+      # pre-commit checks here before publishing the generated change.
+      - name: Pre-commit checks
+        if: steps.refresh.outputs.changed == 'true'
+        run: |
+          nix shell --inputs-from . \
+            nixpkgs#go_1_26 nixpkgs#nodejs_22 nixpkgs#govulncheck nixpkgs#gitleaks \
+            --command sh scripts/check.sh
+
+      - name: Commit vendorHash
+        if: steps.refresh.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'user@example.com'
+          git commit -m "build(nix): refresh vendor hash"
+          git push origin HEAD:main

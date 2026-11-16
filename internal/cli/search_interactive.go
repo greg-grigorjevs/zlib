@@ -131,6 +131,14 @@ func (m *searchSelectModel) openSearchForm() tea.Cmd {
 	return m.filter.Init()
 }
 
+func (m *searchSelectModel) restartSearch() tea.Cmd {
+	m.page, m.loadingPage = 1, 1
+	m.totalPages, m.cursor, m.listOffset = 0, 0, 0
+	m.err = nil
+	m.state = searchStateLoading
+	return m.loadPage(1)
+}
+
 func (m searchSelectModel) resetDownloadAction() searchSelectModel {
 	m.selectedID = ""
 	m.kindleShortcut = false
@@ -195,11 +203,8 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.query = m.filter.query
 		m.opts = m.filter.searchOptions()
-		m.page, m.loadingPage = 1, 1
-		m.totalPages, m.cursor, m.listOffset = 0, 0, 0
-		m.err = nil
-		m.state = searchStateLoading
-		return m, m.loadPage(1)
+		cmd := m.restartSearch()
+		return m, cmd
 	}
 	switch msg := msg.(type) {
 
@@ -350,6 +355,23 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						return m, nil
 					}
 				}
+			case "a":
+				if m.feed != nil || m.feedPage != nil || m.cursor < 0 || m.cursor >= len(m.books) {
+					return m, nil
+				}
+				authors := m.books[m.cursor].Authors
+				if len(authors) == 0 || strings.TrimSpace(authors[0]) == "" {
+					return m, nil
+				}
+				m.query = "author:" + strings.TrimSpace(authors[0])
+				opts := zlib.SearchOptions{}
+				if m.opts != nil {
+					opts = *m.opts
+				}
+				opts.Order = zlib.OrderYear
+				m.opts = &opts
+				cmd := m.restartSearch()
+				return m, cmd
 			case "/", "ctrl+f":
 				if m.feed != nil || m.feedPage != nil {
 					return m, nil

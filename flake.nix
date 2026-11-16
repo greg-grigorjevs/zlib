@@ -15,11 +15,11 @@
         in
         {
           default = self.packages.${system}.zlib-cli;
-          zlib-cli = pkgs.buildGoModule {
+          zlib-cli = pkgs.buildGo126Module {
             pname = "zlib-cli";
             version = "0-unstable-${builtins.substring 0 8 (self.lastModifiedDate or "19700101")}";
             src = self;
-            vendorHash = "sha256-qXzhQI8LCMnVi5Mu1a8QHPhSyzHeqxQEN0wfb0tlTms=";
+            vendorHash = "sha256-1uIAdAEiom7mkgyLSQRxkgUhfu1Cn4DUGNtEIFaxblg=";
             subPackages = [ "cmd/zlib" ];
             env.CGO_ENABLED = "0";
             ldflags = [

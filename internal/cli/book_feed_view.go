@@ -196,12 +196,12 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 		help = "↑/↓ select · ←/→ page · i details · enter download · s Kindle · " + m.exitHint()
 	}
 	if strings.Contains(navigation, "/ search") {
-		help = "↑/↓ select · ←/→ page · Ctrl+F search · i details · enter download · s Kindle · " + m.exitHint()
+		help = "↑/↓ select · ←/→ page · a author · Ctrl+F search · i details · enter download · s Kindle · " + m.exitHint()
 	}
 	if width < 70 {
 		switch {
 		case strings.Contains(navigation, "/ search"):
-			help = "↑↓ · enter · s Kindle · Ctrl+F · " + m.exitHint()
+			help = "↑↓ · a author · enter · s Kindle · Ctrl+F · " + m.exitHint()
 		case navigation != "":
 			help = "↑↓ · ←→ · enter · s Kindle · " + m.exitHint()
 		default:
@@ -232,13 +232,16 @@ func (m searchSelectModel) feedViewWith(column, empty, status, navigation string
 	if m.listAction == "" {
 		help = "↑↓ · enter · i details · s Kindle · Ctrl+K Kindle"
 		if strings.Contains(navigation, "/ search") {
-			help += " · Ctrl+F"
+			help += " · a author · Ctrl+F"
 		}
 		help += " · " + m.exitHint()
 		if ansi.StringWidth(help) > width {
 			help = "s Kindle · Ctrl+K Kindle · q"
 			if strings.Contains(navigation, "/ search") {
-				help = "s Kindle · Ctrl+F · Ctrl+K · q"
+				help = "s Kindle · a author · Ctrl+F · Ctrl+K · " + m.exitHint()
+				if ansi.StringWidth(help) > width {
+					help = "s Kindle a author Ctrl+F q"
+				}
 			}
 		}
 	}

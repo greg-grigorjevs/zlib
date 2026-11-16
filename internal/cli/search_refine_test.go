@@ -34,6 +34,111 @@ func TestInteractiveSearchUsesFiftyBooksPerPage(t *testing.T) {
 	}
 }
 
+func TestSearchBySelectedAuthor(t *testing.T) {
+	request := make(chan map[string]string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/eapi/book/search" || r.ParseForm() != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		values := make(map[string]string)
+		for _, key := range []string{"message", "order", "page", "limit", "yearFrom", "yearTo", "languages[]", "extensions[]", "e"} {
+			values[key] = r.Form.Get(key)
+		}
+		request <- values
+		fmt.Fprint(w, `{"success":1,"books":[{"id":42,"title":"Newest","author":"A Writer","year":2024},{"id":43,"title":"Older","author":"A Writer","year":2005}],"pagination":{"current":1,"total_pages":2}}`)
+	}))
+	defer server.Close()
+	client := zlib.NewClient(zlib.WithDomain(server.URL))
+	client.SetCookies(map[string]string{"remix_userid": "1", "remix_userkey": "fixture"})
+	opts := &zlib.SearchOptions{
+		Exact: true, FromYear: 2000, ToYear: 2025,
+		Languages: []zlib.Language{zlib.LangEnglish}, Extensions: []zlib.Extension{zlib.ExtEPUB}, Order: zlib.OrderTitleAZ,
+	}
+	m := resultsModel("old query")
+	m.client, m.opts = client, opts
+	m.books = []zlib.Book{{Authors: []string{"Other Author"}}, {Authors: []string{" A Writer ", "Coauthor"}}}
+	m.listOffset = 1
+	m.reducedMotion = true
+	if !strings.Contains(ansi.Strip(m.View().Content), "a author") {
+		t.Fatal("missing author shortcut hint")
+	}
+	next, cmd := m.Update(key("a"))
+	m = next.(searchSelectModel)
+	if cmd == nil || m.state != searchStateLoading || m.page != 1 || m.loadingPage != 1 || m.totalPages != 0 || m.cursor != 0 || m.listOffset != 0 {
+		t.Fatalf("author search did not restart on page one: %+v", m)
+	}
+	if opts.Order != zlib.OrderTitleAZ {
+		t.Fatal("author shortcut mutated the original search options")
+	}
+	message := cmd()
+	if _, ok := message.(searchResultMsg); !ok {
+		t.Fatalf("author search failed: %+v", message)
+	}
+	got := <-request
+	for key, want := range map[string]string{
+		"message": "author:A Writer", "order": "year", "page": "1", "limit": "50",
+		"yearFrom": "2000", "yearTo": "2025", "languages[]": "english", "extensions[]": "epub", "e": "1",
+	} {
+		if got[key] != want {
+			t.Errorf("request %s = %q, want %q", key, got[key], want)
+		}
+	}
+	next, _ = m.Update(message)
+	m = next.(searchSelectModel)
+	if m.state != searchStateResults || len(m.books) != 2 || m.books[0].Year != "2024" || m.books[1].Year != "2005" {
+		t.Fatalf("author results not displayed in server order: %+v", m.books)
+	}
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "Search: author:A Writer") {
+		t.Fatalf("author query not visible: %q", view)
+	}
+	m = step(m, key("/"))
+	if m.filter.query != "author:A Writer" || m.filter.order != zlib.OrderYear {
+		t.Fatal("refining author search lost query or year sort")
+	}
+}
+
+func TestAuthorShortcutWithoutOptions(t *testing.T) {
+	m := resultsModel("old query")
+	m.books[m.cursor].Authors = []string{"A Writer"}
+	m = step(m, key("a"))
+	if m.query != "author:A Writer" || m.opts == nil || m.opts.Order != zlib.OrderYear || m.state != searchStateLoading {
+		t.Fatal("author shortcut needs to work without existing search options")
+	}
+}
+
+func TestAuthorShortcutUnavailable(t *testing.T) {
+	for _, scenario := range []string{"empty", "no author", "blank author", "feed", "favorites", "loading", "error"} {
+		t.Run(scenario, func(t *testing.T) {
+			m := resultsModel("original")
+			m.books[m.cursor].Authors = []string{"A Writer"}
+			switch scenario {
+			case "empty":
+				m.books = nil
+			case "no author":
+				m.books[m.cursor].Authors = nil
+			case "blank author":
+				m.books[m.cursor].Authors = []string{"  "}
+			case "feed":
+				m.feed = func() ([]zlib.Book, error) { return nil, nil }
+			case "favorites":
+				m.feedPage = func(int) (zlib.SearchResult, error) { return zlib.SearchResult{}, nil }
+			case "loading":
+				m.state = searchStateLoading
+			case "error":
+				m.err = fmt.Errorf("search failed")
+			}
+			state := m.state
+			next, cmd := m.Update(key("a"))
+			m = next.(searchSelectModel)
+			if m.query != "original" || m.state != state || cmd != nil {
+				t.Fatalf("unavailable author shortcut changed search: %+v", m)
+			}
+		})
+	}
+}
+
 func TestSearchViewportAndInlineEditor(t *testing.T) {
 	for _, width := range []int{30, 40, 80, 120} {
 		m := resultsModel("中文 search")

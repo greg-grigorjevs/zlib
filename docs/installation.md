@@ -61,9 +61,20 @@ The package is named `zlib-cli`; its executable is `zlib`. Avoid installing it
 alongside another package that provides the same executable.
 Use `nix profile upgrade` to update a profile installation, not `zlib update`.
 
-For package maintenance, run `nix flake check`. After changing Go dependencies,
-update `vendorHash` in `flake.nix` to match the new vendored dependencies. Use
-`nix flake update` to update the pinned nixpkgs input.
+The `nix` workflow refreshes `vendorHash` after dependency or flake changes reach
+`main`. It builds the Nix package and runs the pre-commit checks before committing
+an updated hash. The workflow needs permission to push to `main`; branch rules
+can block that push. It can also be started manually from the Actions tab.
+
+For local verification, run `nix flake check`. To refresh the hash locally:
+
+```sh
+nix shell --inputs-from . nixpkgs#nix-update --command \
+  nix-update zlib-cli --flake --version=skip --override-filename flake.nix
+```
+
+Use `nix flake update` to update the pinned nixpkgs input. Hash maintenance does
+not update the Go toolchain or nixpkgs automatically.
 
 ## Install script or binary download
 

@@ -105,6 +105,7 @@ these cover a first session:
 | `Enter`        | Download the selected book, after a confirmation                             |
 | `Ctrl+K`       | Download and send the selected book to Kindle, after a confirmation           |
 | `Ctrl+F`       | Change the query and filters of the current search                           |
+| `a`            | Search by the selected result's first author, newest publications first     |
 | `Esc`          | Go back                                                                      |
 | `/quit`        | Exit                                                                         |
 
