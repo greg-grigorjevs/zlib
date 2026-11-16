@@ -292,8 +292,8 @@ func TestShellDownloadKindleActionReturnsToCompletion(t *testing.T) {
 	sent.done = true
 	m.page = sent
 	m, _ = shellStep(m, shellEvent{generation: m.generation, msg: tea.QuitMsg{}})
-	if m.kind != "list" || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
-		t.Fatal("Kindle result did not return to search")
+	if m.kind != "list" || m.page.(searchSelectModel).state != searchStateFilter || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
+		t.Fatal("Kindle result did not return to the query form")
 	}
 	m.open("download", completion)
 	chooseKindle()

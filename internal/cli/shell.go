@@ -997,6 +997,11 @@ func (m *shellModel) completed() tea.Cmd {
 				m.deliveryReturn = nil
 				m.restore()
 				m.setNotice("Email sent to Kindle")
+				if list, ok := m.page.(searchSelectModel); ok && list.feed == nil && list.feedPage == nil {
+					cmd := list.openSearchForm()
+					m.page = list
+					return shellCmd(m.generation, cmd)
+				}
 				return nil
 			}
 			return m.returnToDownloadCompletion(noticeSuccess, "Email sent to Kindle")

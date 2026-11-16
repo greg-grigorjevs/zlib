@@ -53,6 +53,7 @@ func TestSearchDownloadLoop(t *testing.T) {
 	for _, mode := range []string{"send", "send-and-download", "flag", "download", "failure"} {
 		t.Run(mode, func(t *testing.T) {
 			selected := resultsModel("books")
+			selected.opts = &zlib.SearchOptions{Extensions: []zlib.Extension{zlib.ExtEPUB}, Exact: true}
 			selected.books = []zlib.Book{{ID: "1", Hash: "abc", Name: "Book"}}
 			selected.page = 3
 			selected.cursor = 0
@@ -80,8 +81,11 @@ func TestSearchDownloadLoop(t *testing.T) {
 				if m.query != selected.query || m.page != selected.page || m.cursor != selected.cursor || len(m.books) != 1 {
 					t.Fatal("return to search lost the results or position")
 				}
-				if m.Init() != nil {
-					t.Fatal("return to search must not reload the first page")
+				if m.state != searchStateFilter || m.filter.query != selected.query {
+					t.Fatal("successful delivery must reopen the query form with the previous query")
+				}
+				if !m.filter.exact || len(m.filter.extensions) != 1 || m.filter.extensions[0] != zlib.ExtEPUB || !m.filter.editing {
+					t.Fatal("query form must preserve filters and be ready to edit")
 				}
 				if returns == 1 {
 					m.selectedID = "1:abc"
@@ -165,6 +169,9 @@ func TestShellSearchKindleSendOnly(t *testing.T) {
 			if m.kind != "list" || m.page.(searchSelectModel).sendOnly || m.page.(searchSelectModel).sendToKindle {
 				t.Fatal("send-only must return to search without retaining the action")
 			}
+			if outcome == "sent" && m.page.(searchSelectModel).state != searchStateFilter {
+				t.Fatal("successful delivery must return to the query form")
+			}
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Fatalf("temporary download directory was not removed: %v", err)
 			}
@@ -231,7 +238,7 @@ func TestShellSearchKindleDownloadsThenSends(t *testing.T) {
 	sent.done = true
 	m.page = sent
 	m.completed()
-	if m.kind != "list" || m.page.(searchSelectModel).sendToKindle {
-		t.Fatal("delivery must return to search without sending again")
+	if m.kind != "list" || m.page.(searchSelectModel).sendToKindle || m.page.(searchSelectModel).state != searchStateFilter {
+		t.Fatal("delivery must return to the query form without sending again")
 	}
 }

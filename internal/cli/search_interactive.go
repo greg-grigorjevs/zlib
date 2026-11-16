@@ -112,10 +112,23 @@ func newSearchSelectModel(query string, c *zlib.Client, opts *zlib.SearchOptions
 }
 
 func (m searchSelectModel) Init() tea.Cmd {
+	if m.state == searchStateFilter {
+		return m.filter.Init()
+	}
 	if m.state == searchStateResults {
 		return nil
 	}
 	return m.loadPage(1)
+}
+
+func (m *searchSelectModel) openSearchForm() tea.Cmd {
+	m.state = searchStateFilter
+	m.filter = newSearchFilterForm(m.query, m.opts)
+	if m.width > 0 && m.height > 0 {
+		next, _ := m.filter.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+		m.filter = next.(searchFilterForm)
+	}
+	return m.filter.Init()
 }
 
 func (m searchSelectModel) resetDownloadAction() searchSelectModel {
@@ -341,13 +354,8 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.feed != nil || m.feedPage != nil {
 					return m, nil
 				}
-				m.state = searchStateFilter
-				m.filter = newSearchFilterForm(m.query, m.opts)
-				if m.width > 0 && m.height > 0 {
-					next, _ := m.filter.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
-					m.filter = next.(searchFilterForm)
-				}
-				return m, m.filter.Init()
+				cmd := m.openSearchForm()
+				return m, cmd
 			case "q", "esc", "ctrl+c":
 				m.err = nil
 				m.quitting = true

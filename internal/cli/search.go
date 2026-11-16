@@ -166,7 +166,9 @@ func searchDownloadLoop(selected searchSelectModel, download func(searchSelectMo
 			return nil
 		}
 		var err error
-		selected, err = results(selected.resetDownloadAction())
+		selected = selected.resetDownloadAction()
+		selected.openSearchForm()
+		selected, err = results(selected)
 		if err != nil {
 			return err
 		}
