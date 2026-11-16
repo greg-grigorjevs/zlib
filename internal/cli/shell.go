@@ -258,6 +258,7 @@ func (m *shellModel) returnToDownloadCompletion(tone noticeTone, message string)
 		return nil
 	}
 	page.completeAction = 0
+	page.autoKindle = false
 	page.sendToKindle = false
 	page.sendToWeRead = false
 	page.fixMetadata = false
@@ -802,11 +803,7 @@ func (m *shellModel) completed() tea.Cmd {
 			id := page.selectedID
 			sendToKindle := page.sendToKindle
 			sendOnly := page.sendOnly
-			page.selectedID = ""
-			page.sendToKindle = false
-			page.sendOnly = false
-			page.confirmDownload = false
-			m.previous = page
+			m.previous = page.resetDownloadAction()
 			client := page.client
 			if client == nil {
 				var err error
@@ -871,7 +868,6 @@ func (m *shellModel) completed() tea.Cmd {
 			m.setNotice("Download cancelled")
 		} else if page.sendToKindle || page.sendOnComplete {
 			autoKindle := page.autoKindle
-			page.autoKindle = false
 			sendOnComplete := page.sendOnComplete
 			page.sendOnComplete = false
 			page.sendToKindle = false
@@ -997,6 +993,12 @@ func (m *shellModel) completed() tea.Cmd {
 			m.commandErr = page.err
 			return m.open("kindle-error", shellErrorModel{title: "Kindle send failed", subtitle: bookCell(page.filePath), detail: page.err.Error()})
 		} else if m.deliveryReturn != nil {
+			if m.previous != nil && !m.deliveryReturn.autoKindle {
+				m.deliveryReturn = nil
+				m.restore()
+				m.setNotice("Email sent to Kindle")
+				return nil
+			}
 			return m.returnToDownloadCompletion(noticeSuccess, "Email sent to Kindle")
 		} else {
 			path, _ := filepath.Abs(page.filePath)

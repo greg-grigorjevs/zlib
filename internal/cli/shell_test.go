@@ -288,12 +288,14 @@ func TestShellDownloadKindleActionReturnsToCompletion(t *testing.T) {
 		t.Fatal("SMTP password was not saved for the next run")
 	}
 	sent := m.page.(kindleSendModel)
+	completion := *m.deliveryReturn
 	sent.done = true
 	m.page = sent
 	m, _ = shellStep(m, shellEvent{generation: m.generation, msg: tea.QuitMsg{}})
-	if m.kind != "download" || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
-		t.Fatal("Kindle result did not return to download completion")
+	if m.kind != "list" || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
+		t.Fatal("Kindle result did not return to search")
 	}
+	m.open("download", completion)
 	chooseKindle()
 	m, _ = shellStep(m, key("right"))
 	m, cmd = shellStep(m, key("enter"))

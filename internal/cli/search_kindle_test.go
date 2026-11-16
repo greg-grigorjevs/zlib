@@ -49,6 +49,64 @@ func TestSearchKindleConfirmation(t *testing.T) {
 	}
 }
 
+func TestSearchDownloadLoop(t *testing.T) {
+	for _, mode := range []string{"send", "send-and-download", "flag", "download", "failure"} {
+		t.Run(mode, func(t *testing.T) {
+			selected := resultsModel("books")
+			selected.books = []zlib.Book{{ID: "1", Hash: "abc", Name: "Book"}}
+			selected.page = 3
+			selected.cursor = 0
+			selected.listOffset = 0
+			selected.selectedID = "1:abc"
+			selected.sendToKindle = mode == "send" || mode == "send-and-download"
+			selected.sendOnly = mode == "send"
+			selected.confirmDownload = true
+			downloads, returns := 0, 0
+			failure := errors.New("fixture delivery failure")
+			err := searchDownloadLoop(selected, func(m searchSelectModel) error {
+				downloads++
+				if m.selectedID != "1:abc" || m.sendOnly != selected.sendOnly {
+					t.Fatal("download lost the selected action")
+				}
+				if mode == "failure" {
+					return failure
+				}
+				return nil
+			}, func(m searchSelectModel) (searchSelectModel, error) {
+				returns++
+				if m.selectedID != "" || m.sendToKindle || m.sendOnly || m.confirmDownload {
+					t.Fatal("return to search retained the previous action")
+				}
+				if m.query != selected.query || m.page != selected.page || m.cursor != selected.cursor || len(m.books) != 1 {
+					t.Fatal("return to search lost the results or position")
+				}
+				if m.Init() != nil {
+					t.Fatal("return to search must not reload the first page")
+				}
+				if returns == 1 {
+					m.selectedID = "1:abc"
+					m.sendToKindle = selected.sendToKindle
+					m.sendOnly = selected.sendOnly
+				}
+				return m, nil
+			}, mode == "flag")
+			if mode == "failure" {
+				if !errors.Is(err, failure) || returns != 0 {
+					t.Fatal("delivery failure must be reported")
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			} else if mode == "download" {
+				if downloads != 1 || returns != 0 {
+					t.Fatal("ordinary downloads must retain their exit behavior")
+				}
+			} else if downloads != 2 || returns != 2 {
+				t.Fatal("Kindle delivery must allow another selection and exit when search is closed")
+			}
+		})
+	}
+}
+
 func TestShellSearchKindleSendOnly(t *testing.T) {
 	for _, outcome := range []string{"sent", "cancelled", "failed", "unsupported"} {
 		t.Run(outcome, func(t *testing.T) {
@@ -173,7 +231,7 @@ func TestShellSearchKindleDownloadsThenSends(t *testing.T) {
 	sent.done = true
 	m.page = sent
 	m.completed()
-	if m.kind != "download" || m.page.(downloadModel).sendOnComplete {
-		t.Fatal("delivery must return to completion without sending again")
+	if m.kind != "list" || m.page.(searchSelectModel).sendToKindle {
+		t.Fatal("delivery must return to search without sending again")
 	}
 }

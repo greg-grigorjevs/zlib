@@ -112,7 +112,19 @@ func newSearchSelectModel(query string, c *zlib.Client, opts *zlib.SearchOptions
 }
 
 func (m searchSelectModel) Init() tea.Cmd {
+	if m.state == searchStateResults {
+		return nil
+	}
 	return m.loadPage(1)
+}
+
+func (m searchSelectModel) resetDownloadAction() searchSelectModel {
+	m.selectedID = ""
+	m.kindleShortcut = false
+	m.sendToKindle = false
+	m.sendOnly = false
+	m.confirmDownload = false
+	return m
 }
 
 func (m searchSelectModel) loadPage(page int) tea.Cmd {
@@ -454,7 +466,11 @@ func interactiveSearch(c *zlib.Client, opts *zlib.SearchOptions, fullTitle bool)
 	query := form.query
 	opts = form.searchOptions()
 
-	result, err := runCoverProgram(newSearchSelectModel(query, c, opts, fullTitle))
+	return runSearchResults(newSearchSelectModel(query, c, opts, fullTitle))
+}
+
+func runSearchResults(m searchSelectModel) (searchSelectModel, error) {
+	result, err := runCoverProgram(m)
 	if err != nil {
 		return searchSelectModel{}, err
 	}

@@ -49,11 +49,13 @@ var searchCmd = &cobra.Command{
 			}
 			deliver := deliveryFlags(cmd)
 
-			model := newDownloadModel(selected.selectedID, dir, c)
-			model.autoKindle = selected.kindleShortcut
-			model.sendOnComplete = selected.sendToKindle
-			model.sendOnly = selected.sendOnly
-			return runDownload(model, deliver, cmd)
+			return searchDownloadLoop(selected, func(selected searchSelectModel) error {
+				download := newDownloadModel(selected.selectedID, dir, c)
+				download.autoKindle = selected.kindleShortcut
+				download.sendOnComplete = selected.sendToKindle
+				download.sendOnly = selected.sendOnly
+				return runDownload(download, deliver, cmd)
+			}, runSearchResults, deliver.kindle)
 		}
 
 		query := strings.Join(args, " ")
@@ -153,6 +155,23 @@ var searchCmd = &cobra.Command{
 		lipgloss.Fprintln(os.Stdout, t)
 		return nil
 	},
+}
+
+func searchDownloadLoop(selected searchSelectModel, download func(searchSelectModel) error, results func(searchSelectModel) (searchSelectModel, error), sendToKindle bool) error {
+	for selected.selectedID != "" {
+		if err := download(selected); err != nil {
+			return err
+		}
+		if !sendToKindle && !selected.sendToKindle {
+			return nil
+		}
+		var err error
+		selected, err = results(selected.resetDownloadAction())
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bookIDFromURL extracts the alphanumeric book ID from a URL like
