@@ -72,12 +72,11 @@ func TestListKindleShortcutDownloadsAndSendsWithoutDialogs(t *testing.T) {
 			path := filepath.Join(dir, "book.epub")
 			m, cmd = shellStep(m, shellEvent{generation: m.generation, msg: downloadDoneMsg{path: path, size: 7}})
 			m = finishListTransition(t, m, cmd)
-			if m.kind != "kindle-send" || m.page.(kindleSendModel).filePath != path {
-				t.Fatalf("download completion opened %q, want Kindle send", m.kind)
+			if m.kind != "download" || len(m.kindleJobs) != 1 {
+				t.Fatalf("download completion opened %q without a background send", m.kind)
 			}
 			oldGeneration := m.generation
-			m, cmd = shellStep(m, shellEvent{generation: m.generation, msg: kindleSendDoneMsg{}})
-			m = finishListTransition(t, m, cmd)
+			m, _ = shellStep(m, kindleBackgroundDone{id: m.kindleJobID})
 			if m.kind != "download" || m.page.(downloadModel).autoKindle || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
 				t.Fatal("send did not return to a reusable saved-file page")
 			}

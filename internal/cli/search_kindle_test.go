@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -112,7 +113,7 @@ func TestSearchDownloadLoop(t *testing.T) {
 }
 
 func TestShellSearchKindleSendOnly(t *testing.T) {
-	for _, outcome := range []string{"sent", "cancelled", "failed", "unsupported"} {
+	for _, outcome := range []string{"sent", "failed-download", "failed-smtp", "unsupported-early", "unsupported-downloaded"} {
 		t.Run(outcome, func(t *testing.T) {
 			isolateConfigHome(t)
 			t.Setenv(kindleSMTPPasswordEnv, "fixture-password")
@@ -120,57 +121,87 @@ func TestShellSearchKindleSendOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			m := newShellModel()
+			var gotReq kindleBookRequest
+			m.kindleBookDeliver = func(_ context.Context, req kindleBookRequest) (string, bool, error) {
+				gotReq = req
+				switch outcome {
+				case "failed-download":
+					return "Book", true, errors.New("GET https://signed.example/secret?token=1: connection reset")
+				case "failed-smtp":
+					return "book.epub", false, errors.New("fixture send failure")
+				case "unsupported-downloaded":
+					return "book.zip", true, errors.New("Kindle does not support this file type")
+				default:
+					path := filepath.Join(req.dir, "book.epub")
+					if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+						return "", true, err
+					}
+					return filepath.Base(path), false, nil
+				}
+			}
 			list := resultsModel("books")
 			list.cursor = 0
 			list.client = zlib.NewClient()
-			list.books = []zlib.Book{{ID: "1", Hash: "abc", Name: "Book", Extension: "epub"}}
+			ext := "epub"
+			if outcome == "unsupported-early" {
+				ext = "mobi"
+			} else if outcome == "unsupported-downloaded" {
+				ext = ""
+			}
+			list.books = []zlib.Book{{ID: "1", Hash: "abc", Name: "Book", Extension: ext}}
 			m.open("list", list)
 			m, _ = shellStep(m, key("ctrl+k"))
 			m, cmd := shellStep(m, key("enter"))
-			m, _ = shellStep(m, cmd()) // Do not execute the network download.
-			if m.kind != "download" || !m.download.sendOnly || !m.download.sendOnComplete || m.download.dir == "" {
-				t.Fatal("send-only must skip the directory picker and download temporarily")
+			m, bgCmd := shellStep(m, cmd())
+			if outcome == "unsupported-early" {
+				if m.kind != "list" || len(m.kindleJobs) != 0 || bgCmd != nil {
+					t.Fatalf("unsupported book started a background job: kind=%q jobs=%d", m.kind, len(m.kindleJobs))
+				}
+				if !strings.Contains(ansi.Strip(m.View().Content), "Kindle does not support") {
+					t.Fatal("unsupported book did not show an error on the list")
+				}
+				return
 			}
-			dir := m.download.dir
+			if m.kind != "list" || len(m.kindleJobs) != 1 || bgCmd == nil {
+				t.Fatalf("send-only did not stay on search results with a background job: kind=%q jobs=%d", m.kind, len(m.kindleJobs))
+			}
+			dir := m.kindleJobs[m.kindleJobID].dir
+			if dir == "" {
+				t.Fatal("send-only background job did not create a temporary directory")
+			}
 			t.Cleanup(func() { os.RemoveAll(dir) })
-			if outcome == "cancelled" {
-				page := m.page.(downloadModel)
-				page.state = stateCancelled
-				m.page = page
-				m.completed()
-			} else {
-				ext := ".epub"
-				if outcome == "unsupported" {
-					ext = ".zip"
+			if !strings.Contains(ansi.Strip(m.View().Content), "Sending to Kindle") {
+				t.Fatal("background send has no progress indicator on the list")
+			}
+			msg := bgCmd()
+			if !gotReq.sendOnly || gotReq.dir != dir || gotReq.id != "1:abc" {
+				t.Fatalf("background request lost book or temp dir: %+v", gotReq)
+			}
+			m, _ = shellStep(m, msg)
+			view := ansi.Strip(m.View().Content)
+			switch outcome {
+			case "sent":
+				if !strings.Contains(view, "Email sent to Kindle: book.epub") {
+					t.Fatalf("missing success notice: %s", view)
 				}
-				path := filepath.Join(dir, "book"+ext)
-				if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
-					t.Fatal(err)
+			case "failed-download":
+				if strings.Contains(view, "signed.example") || !strings.Contains(view, "[URL hidden]") || strings.Contains(view, "Check your Kindle inbox") {
+					t.Fatalf("download failure leaked URL or showed SMTP inbox warning: %s", view)
 				}
-				m, cmd = shellStep(m, downloadDoneMsg{path: path, size: 7})
-				m, _ = shellStep(m, cmd())
-				if outcome != "unsupported" {
-					if m.kind != "kindle-send" || m.page.(kindleSendModel).filePath != path {
-						t.Fatal("temporary download did not advance to Kindle delivery")
-					}
-					if outcome == "failed" {
-						m, cmd = shellStep(m, errMsg{err: errors.New("fixture send failure")})
-						m, _ = shellStep(m, cmd())
-						if m.kind != "kindle-error" {
-							t.Fatal("delivery failure must show the error")
-						}
-						m.completed()
-					} else {
-						m, cmd = shellStep(m, kindleSendDoneMsg{})
-						m, _ = shellStep(m, cmd())
-					}
+			case "failed-smtp":
+				if !strings.Contains(view, "fixture send failure") || !strings.Contains(m.kindleFeedback, "Check your Kindle inbox") {
+					t.Fatalf("SMTP failure missing error or inbox warning: view=%s feedback=%q", view, m.kindleFeedback)
+				}
+			case "unsupported-downloaded":
+				if !strings.Contains(view, "Kindle does not support") {
+					t.Fatalf("post-download unsupported file missing error: %s", view)
 				}
 			}
 			if m.kind != "list" || m.page.(searchSelectModel).sendOnly || m.page.(searchSelectModel).sendToKindle {
-				t.Fatal("send-only must return to search without retaining the action")
+				t.Fatal("send-only must stay on search without retaining the action")
 			}
-			if outcome == "sent" && m.page.(searchSelectModel).state != searchStateFilter {
-				t.Fatal("successful delivery must return to the query form")
+			if m.page.(searchSelectModel).state != searchStateResults {
+				t.Fatal("background delivery must preserve the search results")
 			}
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Fatalf("temporary download directory was not removed: %v", err)
@@ -203,6 +234,15 @@ func TestShellSearchKindleDownloadsThenSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newShellModel()
+	var gotReq kindleBookRequest
+	m.kindleBookDeliver = func(_ context.Context, req kindleBookRequest) (string, bool, error) {
+		gotReq = req
+		path := filepath.Join(req.dir, "book.epub")
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			return "", true, err
+		}
+		return filepath.Base(path), false, nil
+	}
 	list := newSearchSelectModel("books", zlib.NewClient(), nil, false)
 	list.state = searchStateResults
 	list.books = []zlib.Book{{ID: "1", Hash: "abc", Name: "Book", Extension: "epub"}}
@@ -217,28 +257,26 @@ func TestShellSearchKindleDownloadsThenSends(t *testing.T) {
 	if m.kind != "directory" {
 		t.Fatalf("expected directory selection, got %q", m.kind)
 	}
+	destDir := t.TempDir()
 	directory := m.page.(downloadDirectoryModel)
 	directory.accepted = true
-	directory.dir = t.TempDir()
+	directory.dir = destDir
 	m.page = directory
-	m.completed() // Do not execute the real network download command.
-	path := filepath.Join(directory.dir, "book.epub")
-	m, cmd = shellStep(m, downloadDoneMsg{path: path, size: 10})
-	if cmd == nil {
-		t.Fatal("download completion did not advance to Kindle delivery")
+	bgCmd := m.completed()
+	if m.kind != "list" || len(m.kindleJobs) != 1 || bgCmd == nil {
+		t.Fatalf("expected immediate return to list with background Kindle job, got kind=%q jobs=%d", m.kind, len(m.kindleJobs))
 	}
-	m, _ = shellStep(m, cmd())
-	if m.kind != "kindle-send" || m.page.(kindleSendModel).filePath != path {
-		t.Fatalf("expected Kindle send for downloaded file, got %q", m.kind)
+	if m.kindleJobs[m.kindleJobID].dir != "" {
+		t.Fatal("Send + download must not mark the user directory as temporary")
 	}
-	if m.previous.(searchSelectModel).sendToKindle {
-		t.Fatal("returning to the search would retain the previous Kindle action")
+	m, _ = shellStep(m, bgCmd())
+	if gotReq.sendOnly || gotReq.dir != destDir {
+		t.Fatalf("Send + download lost target directory: %+v", gotReq)
 	}
-	sent := m.page.(kindleSendModel)
-	sent.done = true
-	m.page = sent
-	m.completed()
-	if m.kind != "list" || m.page.(searchSelectModel).sendToKindle || m.page.(searchSelectModel).state != searchStateFilter {
-		t.Fatal("delivery must return to the query form without sending again")
+	if _, err := os.Stat(filepath.Join(destDir, "book.epub")); err != nil {
+		t.Fatalf("Send + download did not keep the local file: %v", err)
+	}
+	if m.kind != "list" || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle: book.epub") {
+		t.Fatal("Send + download did not report completion on the book list")
 	}
 }

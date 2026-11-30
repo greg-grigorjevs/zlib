@@ -209,11 +209,21 @@ full-screen list on narrow terminals. A query's search form can change or clear
 the formats for that query.
 If the SMTP password is missing after Kindle confirmation, a masked form saves
 it to the global `.env` and sets it for the current process before sending.
-Cancel returns to the saved file; a save error keeps the form open.
-Kindle SMTP sending cannot be recalled: Ctrl+C stops waiting, and the message
-may still be delivered.
-After a Kindle send error, the file and error remain visible. Check the Kindle
-inbox before starting another send; the error page does not resend automatically.
+Cancel returns to the previous page; a save error keeps the form open.
+In the persistent shell and interactive book lists (`zlib search`,
+`zlib favorites`, `zlib recommended`, `zlib most-popular`), pressing `Ctrl+K`
+downloads and sends to Kindle in the background. The book list stays open so you
+can keep browsing, refine the search, or queue another book. The title row shows
+the number of pending sends, then a success or error with the book or file name.
+Completion never changes the current page. Send-only temporary downloads are
+removed after sending finishes.
+Keep the shell open until pending sends finish; exiting the shell cancels local
+work, while standalone book lists wait for pending sends to finish before
+exiting (`Ctrl+C` cancels). An email already accepted by the server cannot be
+recalled. Standalone `zlib kindle` commands still wait; `Ctrl+C` stops waiting
+and delivery may still complete.
+Check the Kindle inbox before resending after an SMTP error; sends are never
+retried automatically.
 Download errors hide signed URLs in the terminal view.
 
 ## Connection errors

@@ -33,21 +33,26 @@ func newBookFeedCommand(name, description, summary string, load func(*zlib.Clien
 			fetch := func() ([]zlib.Book, error) { return load(c) }
 			jsonOut, _ := cmd.Flags().GetBool("json")
 			if !jsonOut && isInteractive() {
-				model := newBookFeedSelectModel(summary, fetch).withBookDetails(c)
-				result, err := runCoverProgram(model)
-				if err != nil {
-					return err
-				}
-				selected := result.(searchSelectModel)
-				if selected.err != nil {
-					return selected.err
-				}
-				if selected.selectedID == "" {
-					return nil
-				}
 				dir, err := destDirFlag(cmd)
 				if err != nil {
 					return err
+				}
+				noEmbed, _ := cmd.Flags().GetBool("no-embed")
+				fixedDir := ""
+				if cmd.Flags().Changed("dir") {
+					fixedDir = dir
+				}
+				model := newBookFeedSelectModel(summary, fetch).withBookDetails(c)
+				selected, err := runInteractiveListSession(model, listSessionOptions{
+					client:   c,
+					fixedDir: fixedDir,
+					noEmbed:  noEmbed,
+				})
+				if err != nil {
+					return err
+				}
+				if selected.selectedID == "" {
+					return nil
 				}
 				deliver := deliveryFlags(cmd)
 				download := newDownloadModel(selected.selectedID, dir, c)

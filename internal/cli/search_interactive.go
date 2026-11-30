@@ -283,7 +283,7 @@ func (m searchSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "esc", "i":
 				m.detailOpen = false
 				return m, nil
-			case "enter", "s", "ctrl+c":
+			case "enter", "s", "ctrl+k", "ctrl+c":
 			default:
 				return m, nil
 			}
@@ -481,35 +481,6 @@ func (m searchSelectModel) listView() tea.View {
 	}
 	status := joinStatus(pageLabel(m.page, m.totalPages), m.positionLabel())
 	return fullScreenView(m.width, m.height, m.feedViewWith("Author", "No favorites on this page.", status, "←/→ page · "))
-}
-
-// interactiveSearch runs the filter form and then the result list. The caller
-// loads c first, so a signed-out user never fills in the form for nothing.
-func interactiveSearch(c *zlib.Client, opts *zlib.SearchOptions, fullTitle bool) (searchSelectModel, error) {
-	form, err := runSearchFilterForm(newSearchFilterForm("", opts))
-	if err != nil {
-		return searchSelectModel{}, err
-	}
-	if !form.accepted {
-		return searchSelectModel{}, nil
-	}
-	query := form.query
-	opts = form.searchOptions()
-
-	return runSearchResults(newSearchSelectModel(query, c, opts, fullTitle))
-}
-
-func runSearchResults(m searchSelectModel) (searchSelectModel, error) {
-	result, err := runCoverProgram(m)
-	if err != nil {
-		return searchSelectModel{}, err
-	}
-
-	sm := result.(searchSelectModel)
-	if sm.err != nil {
-		return sm, sm.err
-	}
-	return sm, nil
 }
 
 // errorBody wraps a request error to the terminal width instead of cutting

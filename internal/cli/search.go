@@ -36,16 +36,27 @@ var searchCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
-			selected, err := interactiveSearch(c, opts, fullTitle)
+			dir, err := destDirFlag(cmd)
+			if err != nil {
+				return err
+			}
+			noEmbed, _ := cmd.Flags().GetBool("no-embed")
+			fixedDir := ""
+			if cmd.Flags().Changed("dir") {
+				fixedDir = dir
+			}
+			sessionCfg := listSessionOptions{
+				client:    c,
+				fullTitle: fullTitle,
+				fixedDir:  fixedDir,
+				noEmbed:   noEmbed,
+			}
+			selected, err := runInteractiveSearchSession(opts, sessionCfg)
 			if err != nil {
 				return err
 			}
 			if selected.selectedID == "" {
 				return nil
-			}
-			dir, err := destDirFlag(cmd)
-			if err != nil {
-				return err
 			}
 			deliver := deliveryFlags(cmd)
 
@@ -55,7 +66,9 @@ var searchCmd = &cobra.Command{
 				download.sendOnComplete = selected.sendToKindle
 				download.sendOnly = selected.sendOnly
 				return runDownload(download, deliver, cmd)
-			}, runSearchResults, deliver.kindle)
+			}, func(m searchSelectModel) (searchSelectModel, error) {
+				return runInteractiveListSession(m, sessionCfg)
+			}, deliver.kindle)
 		}
 
 		query := strings.Join(args, " ")

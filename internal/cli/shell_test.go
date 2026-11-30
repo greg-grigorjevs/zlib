@@ -273,7 +273,7 @@ func TestShellDownloadKindleActionReturnsToCompletion(t *testing.T) {
 	}
 	m, cmd = shellStep(m, key("ctrl+s"))
 	m, _ = shellStep(m, cmd())
-	if m.kind != "kindle-send" || m.deliveryReturn == nil {
+	if m.kind != "download" || len(m.kindleJobs) != 1 || m.deliveryReturn != nil {
 		t.Fatal("saved SMTP password did not continue to sender")
 	}
 	if os.Getenv(kindleSMTPPasswordEnv) != "fixture-password" {
@@ -287,28 +287,17 @@ func TestShellDownloadKindleActionReturnsToCompletion(t *testing.T) {
 	if err != nil || stored[kindleSMTPPasswordEnv] != "fixture-password" {
 		t.Fatal("SMTP password was not saved for the next run")
 	}
-	sent := m.page.(kindleSendModel)
-	completion := *m.deliveryReturn
-	sent.done = true
-	m.page = sent
-	m, _ = shellStep(m, shellEvent{generation: m.generation, msg: tea.QuitMsg{}})
-	if m.kind != "list" || m.page.(searchSelectModel).state != searchStateFilter || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
-		t.Fatal("Kindle result did not return to the query form")
+	completion := m.page.(downloadModel)
+	m, _ = shellStep(m, kindleBackgroundDone{id: m.kindleJobID})
+	if m.kind != "download" || !strings.Contains(ansi.Strip(m.View().Content), "Email sent to Kindle") {
+		t.Fatal("Kindle result did not preserve the downloaded book")
 	}
 	m.open("download", completion)
 	chooseKindle()
 	m, _ = shellStep(m, key("right"))
 	m, cmd = shellStep(m, key("enter"))
 	m, _ = shellStep(m, cmd())
-	failed := m.page.(kindleSendModel)
-	failed.err = errors.New("SMTP timeout")
-	m.page = failed
-	m, _ = shellStep(m, shellEvent{generation: m.generation, msg: tea.QuitMsg{}})
-	if m.kind != "kindle-error" || !strings.Contains(ansi.Strip(m.View().Content), "Check your Kindle inbox") {
-		t.Fatal("failed send did not show the delivery warning")
-	}
-	m, cmd = shellStep(m, key("esc"))
-	m, _ = shellStep(m, cmd())
+	m, _ = shellStep(m, kindleBackgroundDone{id: m.kindleJobID, err: errors.New("SMTP timeout")})
 	if m.kind != "download" || m.page.(downloadModel).savedPath != path || !strings.Contains(ansi.Strip(m.View().Content), "Kindle send failed") {
 		t.Fatal("failed send did not return to the downloaded book")
 	}

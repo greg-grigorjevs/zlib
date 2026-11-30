@@ -29,20 +29,25 @@ func runSavedBooks(cmd *cobra.Command, args []string) error {
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if !jsonOut && !cmd.Flags().Changed("page") && isInteractive() {
-		result, err := runCoverProgram(newSavedBooksSelectModel(c.SavedBooks).withBookDetails(c))
-		if err != nil {
-			return err
-		}
-		selected := result.(searchSelectModel)
-		if selected.err != nil {
-			return selected.err
-		}
-		if selected.selectedID == "" {
-			return nil
-		}
 		dir, err := destDirFlag(cmd)
 		if err != nil {
 			return err
+		}
+		noEmbed, _ := cmd.Flags().GetBool("no-embed")
+		fixedDir := ""
+		if cmd.Flags().Changed("dir") {
+			fixedDir = dir
+		}
+		selected, err := runInteractiveListSession(newSavedBooksSelectModel(c.SavedBooks).withBookDetails(c), listSessionOptions{
+			client:   c,
+			fixedDir: fixedDir,
+			noEmbed:  noEmbed,
+		})
+		if err != nil {
+			return err
+		}
+		if selected.selectedID == "" {
+			return nil
 		}
 		deliver := deliveryFlags(cmd)
 		model := newDownloadModel(selected.selectedID, dir, c)

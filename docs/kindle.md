@@ -46,9 +46,15 @@ zlib kindle send ./book.epub
 ```
 
 `zlib kindle` and `zlib kindle send` open the same file picker as `/kindle`.
-In a terminal, sending a path also asks for confirmation. The settings, password,
-progress, error, and result pages are shared with the TUI; closing a standalone
-page returns to the terminal. Non-interactive sends still run directly.
+In a terminal, sending a path also asks for confirmation. In `zlib tui` and
+interactive book lists (`zlib search`, `zlib favorites`, `zlib recommended`,
+`zlib most-popular`), `Ctrl+K` downloads and sends in the background so you can
+keep browsing. The title row shows pending sends and their results without
+changing your current page. Exiting `zlib tui` cancels pending local work, while
+quitting a standalone book list waits for pending sends to finish (`Ctrl+C`
+cancels); an email already accepted by the server cannot be recalled.
+Standalone `zlib kindle` commands wait for the result and return failures
+through their exit code. Non-interactive sends still run directly.
 
 For a book
 you are downloading, copy its full reference from the search results and use:

@@ -53,17 +53,32 @@ type shellModel struct {
 	download                                                        downloadModel
 	// deliveryReturn is the download completion page a Kindle or WeRead
 	// delivery returns to.
-	deliveryReturn  *downloadModel
-	kindlePath      string
-	wereadPath      string // file waiting for WeRead import, kept across login
-	loginForm       *inlineForm
-	loginCancel     context.CancelFunc
-	spinner         spinner.Model
-	noticeVersion   uint64
-	noticeTone      noticeTone
-	standalone      bool
-	standaloneTitle string // info title when a standalone command ends with a message
-	commandErr      error
+	deliveryReturn    *downloadModel
+	kindlePath        string
+	pendingKindleBook *kindleBookRequest
+	kindleJobs        map[uint64]kindleBackgroundJob
+	kindleJobID       uint64
+	kindleFeedback    string
+	kindleTone        noticeTone
+	kindleVersion     uint64
+	kindleOutcomes    []kindleOutcome
+	kindleCancelled   bool
+	kindleBookDeliver func(context.Context, kindleBookRequest) (string, bool, error)
+	wereadPath        string // file waiting for WeRead import, kept across login
+	loginForm         *inlineForm
+	loginCancel       context.CancelFunc
+	spinner           spinner.Model
+	noticeVersion     uint64
+	noticeTone        noticeTone
+	standalone        bool
+	listSession       bool
+	sessionClient     *zlib.Client
+	sessionFullTitle  bool
+	fixedDir          string
+	noEmbed           bool
+	selectedList      *searchSelectModel
+	standaloneTitle   string // info title when a standalone command ends with a message
+	commandErr        error
 	// resume is the command to rerun once the domain page closes, after the
 	// user chose to change domain from a connection error.
 	resume string
@@ -94,6 +109,7 @@ func (m *shellModel) notify(tone noticeTone, message string) {
 	m.status = message
 	m.noticeTone = tone
 	m.noticeVersion++
+	m.kindleFeedback = ""
 }
 
 type shellCommand struct{ name, description string }
@@ -134,6 +150,7 @@ func newShellStartupModel() shellModel {
 func runShell() error {
 	result, err := runCoverProgram(newShellStartupModel())
 	if m, ok := result.(shellModel); ok {
+		m.cancelKindleJobs()
 		m.cleanKindleDownload()
 	}
 	return err
@@ -172,10 +189,10 @@ func (m *shellModel) open(kind string, page tea.Model) tea.Cmd {
 	}
 	if kind == "list" {
 		if list, ok := page.(searchSelectModel); ok {
-			list.inShell = true
+			list.inShell = !m.standalone
 			page = list
 		} else if list, ok := page.(historySelectModel); ok {
-			list.inShell = true
+			list.inShell = !m.standalone
 			page = list
 		}
 	}
@@ -282,6 +299,9 @@ func (m shellModel) homeIdle() bool {
 }
 
 func (m shellModel) footerHeight() int {
+	if m.standalone && m.listSession {
+		return 0
+	}
 	if m.homeIdle() {
 		return 1
 	}
@@ -350,7 +370,7 @@ func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	m = next.(shellModel)
 	if m.standalone && m.page == nil && m.kind == "" {
-		if m.status != "" {
+		if m.status != "" && !m.listSession {
 			m.openInfo(m.standaloneTitle, m.status)
 			return m, nil
 		}
@@ -367,7 +387,19 @@ func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m shellModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if tick, ok := msg.(spinner.TickMsg); ok && m.kind == "login-wait" {
+	if done, ok := msg.(kindleBackgroundDone); ok {
+		return m.finishKindleBackground(done)
+	}
+	if expired, ok := msg.(kindleBackgroundNoticeExpired); ok {
+		if expired.version == m.kindleVersion {
+			m.kindleFeedback = ""
+		}
+		return m, nil
+	}
+	if _, ok := msg.(tea.KeyPressMsg); ok && m.kindleTone == noticeError {
+		m.kindleFeedback = ""
+	}
+	if tick, ok := msg.(spinner.TickMsg); ok && (m.kind == "login-wait" || m.kind == "kindle-wait") {
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(tick)
 		return m, cmd
@@ -429,6 +461,14 @@ func (m shellModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if k, ok := msg.(tea.KeyPressMsg); ok {
+		if m.kind == "kindle-wait" {
+			if k.String() == "ctrl+c" {
+				m.cancelKindleJobs()
+				m.kindleCancelled = true
+				return m, tea.Quit
+			}
+			return m, nil
+		}
 		// While signing in only cancel is meaningful: other keys used to open
 		// an invisible command palette behind the spinner.
 		if m.kind == "login-wait" {
@@ -785,26 +825,45 @@ func (m *shellModel) completed() tea.Cmd {
 	switch page := m.page.(type) {
 	case searchFilterForm:
 		if !page.accepted {
+			if m.listSession && len(m.kindleJobs) > 0 {
+				return m.startKindleWait()
+			}
 			m.restore()
 			return nil
 		}
-		c, err := loadClient()
-		if err != nil {
-			m.pending = "/search " + page.query
-			m.home()
-			m.setError(shellErrorText(err))
-			return nil
+		c := m.sessionClient
+		if c == nil {
+			var err error
+			c, err = loadClient()
+			if err != nil {
+				m.pending = "/search " + page.query
+				m.home()
+				m.setError(shellErrorText(err))
+				return nil
+			}
 		}
-		return m.open("list", newSearchSelectModel(page.query, c, page.searchOptions(), false))
+		return m.open("list", newSearchSelectModel(page.query, c, page.searchOptions(), m.sessionFullTitle))
 	case searchSelectModel:
 		if page.selectedID != "" {
 			shortcut := page.kindleShortcut
 			page.kindleShortcut = false
 			id := page.selectedID
+			book := page.selectedBook()
 			sendToKindle := page.sendToKindle
 			sendOnly := page.sendOnly
+			if m.listSession && !sendToKindle {
+				selected := page
+				m.selectedList = &selected
+				if len(m.kindleJobs) > 0 {
+					return m.startKindleWait()
+				}
+				return tea.Quit
+			}
 			m.previous = page.resetDownloadAction()
 			client := page.client
+			if client == nil {
+				client = m.sessionClient
+			}
 			if client == nil {
 				var err error
 				client, err = loadClient()
@@ -813,6 +872,16 @@ func (m *shellModel) completed() tea.Cmd {
 					m.restore()
 					return nil
 				}
+			}
+			if sendToKindle && m.backgroundKindleEnabled() {
+				return m.prepareKindleBook(kindleBookRequest{
+					id:       id,
+					bookName: book.Name,
+					ext:      book.Extension,
+					client:   client,
+					sendOnly: sendOnly,
+					noEmbed:  m.noEmbed,
+				})
 			}
 			m.download = newDownloadModel(id, "", client)
 			m.download.sendOnComplete = sendToKindle
@@ -828,6 +897,9 @@ func (m *shellModel) completed() tea.Cmd {
 				return m.open("download", m.download)
 			}
 			return m.startSelectedDownload(shortcut)
+		}
+		if m.listSession && len(m.kindleJobs) > 0 {
+			return m.startKindleWait()
 		}
 	case historySelectModel:
 		if page.selected != nil {
@@ -845,9 +917,16 @@ func (m *shellModel) completed() tea.Cmd {
 		}
 	case downloadDirectoryModel:
 		if page.accepted {
+			if m.pendingKindleBook != nil {
+				req := *m.pendingKindleBook
+				m.pendingKindleBook = nil
+				req.dir = page.dir
+				return m.queueKindleBook(req)
+			}
 			m.download.dir = page.dir
 			return m.open("download", m.download)
 		}
+		m.pendingKindleBook = nil
 		m.restore()
 		return nil
 	case downloadModel:
@@ -942,8 +1021,11 @@ func (m *shellModel) completed() tea.Cmd {
 		}
 	case inlineForm:
 		if !page.accepted {
-			if m.kind == "kindle-password" && m.deliveryReturn != nil {
-				return m.returnToDownloadCompletion(noticeInfo, "")
+			if m.kind == "kindle-password" {
+				m.pendingKindleBook = nil
+				if m.deliveryReturn != nil {
+					return m.returnToDownloadCompletion(noticeInfo, "")
+				}
 			}
 			m.restore()
 			return nil
@@ -969,6 +1051,11 @@ func (m *shellModel) completed() tea.Cmd {
 				page.focus(0)
 				m.page = page
 				return nil
+			}
+			if m.pendingKindleBook != nil {
+				req := *m.pendingKindleBook
+				m.pendingKindleBook = nil
+				return m.queueKindleBook(req)
 			}
 			return m.sendKindle(m.kindlePath)
 		}
@@ -1096,6 +1183,35 @@ func shellLogin(ctx context.Context, fields []formField) shellText {
 }
 
 func (m shellModel) View() tea.View {
+	base := m.view()
+	if m.kind == "kindle-wait" {
+		return base
+	}
+	if m.kindleFeedback != "" && (m.status == "" || m.kind == "info") {
+		m.status, m.noticeTone = m.kindleFeedback, m.kindleTone
+		return m.noticeView(base)
+	}
+	if len(m.kindleJobs) > 0 && (m.status == "" || m.kind == "info") {
+		m.status = fmt.Sprintf("Sending to Kindle… (%d)", len(m.kindleJobs))
+		m.noticeTone = noticeInfo
+		return m.noticeView(base)
+	}
+	return base
+}
+
+func (m shellModel) view() tea.View {
+	if m.kind == "kindle-wait" {
+		count := len(m.kindleJobs)
+		noun := "send"
+		if count != 1 {
+			noun = "sends"
+		}
+		body := []string{fmt.Sprintf("  %s Waiting for %d Kindle %s to finish…", m.spinner.View(), count, noun)}
+		for _, label := range m.pendingKindleLabels() {
+			body = append(body, "    "+bookCell(label))
+		}
+		return screenView(m.width, m.height, "Send to Kindle", "", strings.Join(body, "\n"), "", uiKey("ctrl+c", "cancel and quit"))
+	}
 	if m.kind == "login-wait" {
 		return screenView(m.width, m.height, "Log in", "", m.spinner.View()+" Signing in…", "", uiKey("esc", "cancel"))
 	}
